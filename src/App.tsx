@@ -240,8 +240,9 @@ export default function App() {
       finalPrompt += ` (Generate this new image by incorporating these artistic guidelines from the canvas references: ${parts.join(" and ")}. Blend them into a single cohesive, professionally designed result.)`;
     }
 
-    // Get user custom API Key if present
+    // Get user custom API Key & Base URL if present
     const effectiveUserApiKey = config.userApiKey || localStorage.getItem("openai_user_api_key") || undefined;
+    const effectiveUserApiUrl = (config as any).userApiUrl || localStorage.getItem("openai_user_api_url") || undefined;
 
     try {
       const res = await fetch("/api/generate", {
@@ -257,10 +258,24 @@ export default function App() {
           style: config.style,
           mock: config.useMock,
           userApiKey: effectiveUserApiKey,
+          userApiUrl: effectiveUserApiUrl,
         }),
       });
 
-      const data = await res.json();
+      const contentType = res.headers.get("content-type") || "";
+      let data: any = {};
+      
+      if (contentType.includes("application/json")) {
+        try {
+          data = await res.json();
+        } catch (jsonErr) {
+          throw new Error("服务器返回数据格式不正确，解析失败。");
+        }
+      } else {
+        const text = await res.text();
+        console.error("[API Response Non-JSON]", text);
+        throw new Error(`服务器响应异常 (${res.status})，未返回 JSON。请重试或检查服务状态。`);
+      }
 
       if (!res.ok) {
         throw new Error(data.error || "生成失败，请重试");

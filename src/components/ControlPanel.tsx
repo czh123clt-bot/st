@@ -9,6 +9,7 @@ import {
   Eye, 
   EyeOff,
   Key,
+  Globe,
   Trash2,
   Layout, 
   Activity, 
@@ -33,6 +34,7 @@ interface ControlPanelProps {
     style: "vivid" | "natural";
     useMock: boolean;
     userApiKey?: string;
+    userApiUrl?: string;
   }) => void;
   isGenerating: boolean;
   onClearCanvas: () => void;
@@ -72,20 +74,52 @@ export default function ControlPanel({
   const [useMock, setUseMock] = useState(false);
   const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
   const [userApiKey, setUserApiKey] = useState<string>(() => {
-    return localStorage.getItem("openai_user_api_key") || "";
+    return localStorage.getItem("openai_user_api_key") || "sk-NUEU75TVXzJ04ZiF7JXW20MOp9oUfuf9gC7Zcs86gdlN4k9Z";
+  });
+  const [userApiUrl, setUserApiUrl] = useState<string>(() => {
+    return localStorage.getItem("openai_user_api_url") || "https://gmai.gongmachuda.com";
   });
   const [showKey, setShowKey] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [checkingKey, setCheckingKey] = useState(false);
+
+  // Helper to parse JSON input e.g. {"key":"...","url":"..."}
+  const tryParseJsonInput = (text: string) => {
+    const trimmed = text.trim();
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      try {
+        const obj = JSON.parse(trimmed);
+        if (obj.key) {
+          setUserApiKey(obj.key);
+          localStorage.setItem("openai_user_api_key", obj.key);
+        }
+        if (obj.url) {
+          setUserApiUrl(obj.url);
+          localStorage.setItem("openai_user_api_url", obj.url);
+        }
+        if (obj.key || obj.url) {
+          setUseMock(false);
+        }
+        return true;
+      } catch (e) {
+        // ign
+      }
+    }
+    return false;
+  };
 
   // Check API configuration on load
   const checkApiKey = async () => {
     setCheckingKey(true);
     try {
       const res = await fetch("/api/config");
-      const data = await res.json();
-      setHasApiKey(data.hasApiKey);
-      const savedKey = localStorage.getItem("openai_user_api_key") || "";
+      const contentType = res.headers.get("content-type") || "";
+      let data: any = { hasApiKey: false };
+      if (contentType.includes("application/json")) {
+        data = await res.json();
+      }
+      setHasApiKey(!!data.hasApiKey);
+      const savedKey = localStorage.getItem("openai_user_api_key") || userApiKey;
       if (!data.hasApiKey && !savedKey.trim()) {
         setUseMock(true); // Default to mock mode if key is missing
       } else if (savedKey.trim()) {
@@ -116,7 +150,8 @@ export default function ControlPanel({
       quality,
       style,
       useMock,
-      userApiKey: userApiKey.trim() || undefined
+      userApiKey: userApiKey.trim() || undefined,
+      userApiUrl: userApiUrl.trim() || undefined
     });
   };
 
@@ -184,59 +219,102 @@ export default function ControlPanel({
             </div>
 
             {/* Custom User API Key Input Box */}
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
-                <span className="flex items-center gap-1">
-                  <Key className="w-3 h-3 text-indigo-400" />
-                  网页端 OpenAI API Key:
-                </span>
-                {userApiKey.trim() && (
-                  <span className="text-emerald-400 text-[9px] font-mono font-semibold">
-                    ✓ 已保存
+            <div className="space-y-2 pt-1 border-t border-slate-800/80">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <Key className="w-3 h-3 text-indigo-400" />
+                    网页端 OpenAI API Key:
                   </span>
-                )}
+                  {userApiKey.trim() && (
+                    <span className="text-emerald-400 text-[9px] font-mono font-semibold">
+                      ✓ 已配置
+                    </span>
+                  )}
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showKey ? "text" : "password"}
+                    value={userApiKey}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!tryParseJsonInput(val)) {
+                        setUserApiKey(val);
+                        localStorage.setItem("openai_user_api_key", val.trim());
+                        if (val.trim()) {
+                          setUseMock(false);
+                        }
+                      }
+                    }}
+                    placeholder="sk-proj-... 或 sk-..."
+                    className="w-full bg-[#0A0A0C] border border-slate-700 rounded-md py-1.5 pl-2.5 pr-16 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
+                  />
+                  <div className="absolute right-1 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowKey(!showKey)}
+                      className="text-slate-400 hover:text-slate-200 p-1 rounded hover:bg-slate-800 transition-colors"
+                      title={showKey ? "隐藏 Key" : "显示 Key"}
+                    >
+                      {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                    {userApiKey && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserApiKey("");
+                          localStorage.removeItem("openai_user_api_key");
+                        }}
+                        className="text-slate-500 hover:text-rose-400 p-1 rounded hover:bg-slate-800 transition-colors"
+                        title="清除本地 Key"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="relative flex items-center">
-                <input
-                  type={showKey ? "text" : "password"}
-                  value={userApiKey}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setUserApiKey(val);
-                    localStorage.setItem("openai_user_api_key", val.trim());
-                    if (val.trim()) {
-                      setUseMock(false);
-                    }
-                  }}
-                  placeholder="sk-proj-... 或 sk-..."
-                  className="w-full bg-[#0A0A0C] border border-slate-700 rounded-md py-1.5 pl-2.5 pr-16 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
-                />
-                <div className="absolute right-1 flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowKey(!showKey)}
-                    className="text-slate-400 hover:text-slate-200 p-1 rounded hover:bg-slate-800 transition-colors"
-                    title={showKey ? "隐藏 Key" : "显示 Key"}
-                  >
-                    {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                  {userApiKey && (
+
+              {/* Custom Base URL (API Proxy Endpoint) Input */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <Globe className="w-3 h-3 text-cyan-400" />
+                    API 代理地址 (Base URL):
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    value={userApiUrl}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!tryParseJsonInput(val)) {
+                        setUserApiUrl(val);
+                        localStorage.setItem("openai_user_api_url", val.trim());
+                      }
+                    }}
+                    placeholder="https://gmai.gongmachuda.com 或 https://api.openai.com"
+                    className="w-full bg-[#0A0A0C] border border-slate-700 rounded-md py-1.5 pl-2.5 pr-8 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500 transition-colors"
+                  />
+                  {userApiUrl && (
                     <button
                       type="button"
                       onClick={() => {
-                        setUserApiKey("");
-                        localStorage.removeItem("openai_user_api_key");
+                        setUserApiUrl("https://api.openai.com");
+                        localStorage.setItem("openai_user_api_url", "https://api.openai.com");
                       }}
-                      className="text-slate-500 hover:text-rose-400 p-1 rounded hover:bg-slate-800 transition-colors"
-                      title="清除本地 Key"
+                      className="absolute right-1 text-slate-500 hover:text-cyan-400 p-1 rounded hover:bg-slate-800 transition-colors text-[10px] font-mono"
+                      title="重置为官方默认地址"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      重置
                     </button>
                   )}
                 </div>
               </div>
+
               <p className="text-[10px] text-slate-500 leading-tight">
-                在网页部署后可直接在此粘贴 OpenAI API Key 生图。Key 仅保存在您的当前浏览器本地。
+                可直接支持官方及第三方/中转站 API 接口。填入配置自动同步保存于浏览器本地。
               </p>
             </div>
 
@@ -447,34 +525,56 @@ export default function ControlPanel({
 
               {/* Model Choice */}
               <div className="space-y-1.5">
-                <span className="text-[10px] font-bold text-slate-500 block uppercase">生成引擎:</span>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-500 block uppercase">模型名称 (Model):</span>
+                  <span className="text-[10px] text-indigo-400 font-mono">{model}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setModel("gpt-image-2")}
+                    onClick={() => setModel("dall-e-3")}
                     className={`px-2 py-1.5 rounded border text-xs font-mono transition-all text-center ${
-                      model === "gpt-image-2" || model === "dall-e-3"
+                      model === "dall-e-3" || model === "gpt-image-2"
                         ? "bg-indigo-950/40 border-indigo-500 text-indigo-400 font-bold"
-                        : "bg-transparent border-slate-800 text-slate-400"
+                        : "bg-transparent border-slate-800 text-slate-400 hover:text-slate-200"
                     }`}
                   >
-                    GPT Image 2 (超绝)
+                    dall-e-3
                   </button>
                   <button
                     type="button"
-                    onClick={() => setModel("gpt-image-1")}
+                    onClick={() => setModel("dall-e-2")}
                     className={`px-2 py-1.5 rounded border text-xs font-mono transition-all text-center ${
-                      model === "gpt-image-1" || model === "dall-e-2"
+                      model === "dall-e-2" || model === "gpt-image-1"
                         ? "bg-indigo-950/40 border-indigo-500 text-indigo-400 font-bold"
-                        : "bg-transparent border-slate-800 text-slate-400"
+                        : "bg-transparent border-slate-800 text-slate-400 hover:text-slate-200"
                     }`}
                   >
-                    GPT Image 1 (复古)
+                    dall-e-2
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModel("gpt-4o")}
+                    className={`px-2 py-1.5 rounded border text-xs font-mono transition-all text-center ${
+                      model === "gpt-4o"
+                        ? "bg-indigo-950/40 border-indigo-500 text-indigo-400 font-bold"
+                        : "bg-transparent border-slate-800 text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    gpt-4o
                   </button>
                 </div>
+                {/* Custom Model Input */}
+                <input
+                  type="text"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder="自定义模型名称 (如: dall-e-3, flux, midjourney...)"
+                  className="w-full bg-[#1A1A1E] border border-slate-700 rounded py-1 px-2 text-xs font-mono text-slate-300 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors mt-1"
+                />
               </div>
 
-              {(model === "gpt-image-2" || model === "dall-e-3") && (
+              {(model === "dall-e-3" || model === "gpt-image-2") && (
                 <div className="pt-1">
                   {/* Quality Setting */}
                   <div className="space-y-1.5">
