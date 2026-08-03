@@ -1,0 +1,6 @@
+{
+  "name": "Infinite Canvas AI Image Generator",
+  "description": "An interactive infinite canvas image generator powered by OpenAI DALL-E. Supports zooming, panning, absolute positioning, prompt inputs, multiple aspect ratios, and workspace customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
